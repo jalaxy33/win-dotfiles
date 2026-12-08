@@ -1,4 +1,7 @@
 # Shared git settings. ~/.gitconfig holds the identity and overrides this file.
+[core]
+	# One hook directory for every repository on the machine.
+	hooksPath = ~/.config/git/hooks
 [push]
 	autoSetupRemote = true
 [credential]
