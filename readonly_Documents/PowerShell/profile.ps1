@@ -126,5 +126,7 @@ Import-DotEnv
 $pathsToAdd = @(
   # bun
   "$HOME\.bun\bin"
+  # pi's own commands, e.g. pi-clear (via its pi-clear.cmd shim)
+  "$HOME\.pi\bin"
 )
 Add-Path -Path $pathsToAdd

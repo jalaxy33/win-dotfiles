@@ -2,109 +2,40 @@ function Clear-Pi
 {
   <#
     .SYNOPSIS
-    Removes the caches in the pi home directory, keeping configuration.
+    Removes everything in the pi home that pi-clear.json does not keep.
     .DESCRIPTION
-    Deletes every top-level item in the pi home (default "$HOME\.pi") and in
-    "$HOME\.pi\agent" that is not in the keep list. Sessions, logs, caches and
-    any other generated data go away; config, extensions and extension JSON
-    stay.
+    Wrapper around "$HOME\.pi\bin\pi-clear". That script owns the keep rules:
+    its built-in critical paths plus "$HOME\.pi\pi-clear.json" (keep,
+    packageDirs). Reimplementing the list here is what let this function drift
+    out of sync, so it now only forwards.
 
-    Prompts for confirmation before each directory is emptied. Use -WhatIf to
-    list what would be deleted, -Confirm:$false to delete without prompting.
-    .PARAMETER PiHome
-    The pi home directory. Defaults to "$HOME\.pi".
+    Prompts before deleting when the terminal is interactive. There is no
+    -WhatIf/-Confirm here: pi-clear has its own flags and they are more precise
+    (--dry-run lists sizes, -y skips the prompt).
+    .PARAMETER Arguments
+    Forwarded unchanged to pi-clear. See "pi-clear --help":
+    --dry-run, --all, -y/--yes, --pi-dir DIR.
     .EXAMPLE
-    Clear-Pi -WhatIf
+    Clear-Pi --dry-run
     .EXAMPLE
-    Clear-Pi -Confirm:$false
+    Clear-Pi --all -y
     .EXAMPLE
-    Clear-Pi -PiHome "$HOME\.pi.bak"
+    Clear-Pi --pi-dir "$HOME\.pi.bak" --dry-run
   #>
-  [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
+  [CmdletBinding(PositionalBinding = $false)]
   param(
-    [string]$PiHome = (Join-Path $HOME '.pi')
+    [Parameter(ValueFromRemainingArguments)]
+    [string[]]$Arguments
   )
 
-  $piHome = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PiHome)
-  if (-not (Test-Path -LiteralPath $piHome -PathType Container))
+  # Resolved through $HOME rather than the module: the script lives with the
+  # config it cleans, and PI_DIR can point pi-clear at another directory.
+  $script = Join-Path $HOME '.pi\bin\pi-clear'
+  if (-not (Test-Path -LiteralPath $script -PathType Leaf))
   {
-    Write-Error "$piHome not found! Skipped."
+    Write-Error "pi-clear not found: $script"
     return
   }
 
-  $piAgentDir = Join-Path $piHome 'agent'
-
-  $piKeeps = @(
-    # folders
-    'agent'
-    '.git'
-    '.githooks'
-    # files
-    '.gitignore'
-    'README.md'
-    'LICENSE'
-    # extension-related
-    'web-search.json'
-  )
-
-  $piAgentKeeps = @(
-    # folders
-    'npm'
-    'git'
-    'extensions'
-    'bin'
-    'skills'
-    # files
-    '.gitignore'
-    'auth.json'
-    'settings.json'
-    'models.json'
-    'models.private.json'
-    'keybindings.json'
-    'models-store.json'
-    'mcp.json'
-    'APPEND_SYSTEM.md'
-    'AGENTS.md'
-    # extension-related
-    'subagents.json'
-    'multimodal-proxy.json'
-    '.env'
-  )
-
-  foreach ($target in @(
-      @{ Dir = $piHome; Keeps = $piKeeps }
-      @{ Dir = $piAgentDir; Keeps = $piAgentKeeps }
-    ))
-  {
-    $dir = $target.Dir
-
-    if (-not (Test-Path -LiteralPath $dir -PathType Container))
-    {
-      Write-Warning "$dir not found! Skipped."
-      continue
-    }
-
-    # -notin is case-insensitive, like Windows file names.
-    $victims = @(Get-ChildItem -LiteralPath $dir -Force |
-        Where-Object { $_.Name -notin $target.Keeps })
-
-    Write-ColorLine ''
-    Write-ColorLine "[Clear-Pi] $dir" -Color Cyan
-    Write-ColorLine "  keep:   $($target.Keeps -join ' ')" -Color Green
-    if ($victims.Count -eq 0)
-    {
-      Write-ColorLine '  remove: nothing' -Color DarkGray
-      continue
-    }
-    Write-ColorLine "  remove: $($victims.Name -join ' ')" -Color Red
-
-    if ($PSCmdlet.ShouldProcess($dir, "Delete $($victims.Count) item(s)"))
-    {
-      foreach ($item in $victims)
-      {
-        Remove-Item -LiteralPath $item.FullName -Recurse -Force -ErrorAction Stop
-      }
-      Write-ColorLine "  deleted $($victims.Count) item(s)." -Color Yellow
-    }
-  }
+  & node $script @Arguments
 }
